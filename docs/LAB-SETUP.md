@@ -646,9 +646,11 @@ ExecStart=/opt/llama-turboquant/llama-server --alias Gemma4-E4B-IT-Q4 \
   (0.9/0.4/0.1). Penalidade de repetição ligada (repeat/dry/presence).
 - `bridge-gpu.service` continua mascarada: a bridge `:4124` é gerida pelo script
   (sonda ligada) e a WAR roda com `WAR_SKIP_RESTART=1`.
-- **Kits de remaster na FT**: `export/arena-kit-20261128.tar.gz` (scripts/docs/
-  manifestos) e `export/arena-datasets-20261128.tar.gz` (data/sources/corpus-ref,
-  sha256 `ff56ff06acc8d939…`); guia A→Z em `docs/ARENA-PLAYBOOK-A-Z.md`.
+- **Remaster**: datasets (`data/`, `sources/`, `corpus-ref/`) **entram na ISO**;
+  o tarball `export/arena-datasets-20261128.tar.gz` (sha256 `ff56ff06acc8d939…`)
+  e' so copia de transporte. Verificadores (`tools/verifiers`, ~1,8 GiB) ficam
+  FORA e voltam via `scripts/fetch-verifiers.sh`. Guia A→Z em
+  `docs/ARENA-PLAYBOOK-A-Z.md`; kit de scripts/docs em `export/arena-kit-20261128.tar.gz`.
 
 ### Temperaturas por role (geral 0.9, build/scripter/exec 0.4)
 
