@@ -71,7 +71,8 @@ internal static partial class Program
     static int ToolOutputLimit;                                      // corte por resultado de tool: 0 = SEM CORTE (padrao); config via appsettings "toolOutputLimit" / --tool-output-limit
     static string WorkspaceRoot = "";                               // raiz p/ POST /api/tools/execute; vazio = cwd do processo
     static string LogPath = "/tmp/opencodebridge.log";
-    static string ApiKey = "";
+    static string ApiKey = "";                                     // credencial de CLIENTE aceita na porta da bridge
+    static string UpstreamKey = "";                                // credencial enviada ao llama (--api-key do upstream); vazio = usa ApiKey
     static bool PassthroughResponses = false;                    // Bypass p/ upstream com Responses nativo (llama.cpp): so remove itens reasoning, resto passa direto                                     // Bearer p/ upstream com auth (llama --api-key); vazio = so repasse
     static readonly string Version = "2.1";
     // Trava anti-loop no nivel da bridge: complementa QUALQUER system
@@ -483,6 +484,7 @@ internal static partial class Program
             if (cfg["toolOutputLimit"]?.GetValue<int>() is int tol && tol >= 0) ToolOutputLimit = tol;
             if (cfg["logPath"]?.GetValue<string>() is string log && log.Length > 0) LogPath = log;
             if (cfg["apiKey"]?.GetValue<string>() is string key && key.Length > 0) ApiKey = key;
+            if (cfg["upstreamKey"]?.GetValue<string>() is string ukey && ukey.Length > 0) UpstreamKey = ukey;
             if (cfg["jwt"]?.AsObject() is JsonObject jwt)
             {
                 if (jwt["secret"]?.GetValue<string>() is string js && js.Length >= 16) Auth.JwtSecret = js;
@@ -1146,12 +1148,14 @@ internal static partial class Program
     /// <param name="ctx">Contexto com os headers originais (null = sem repasse).</param>
     static void WithAuth(HttpRequestMessage req, HttpListenerContext? ctx)
     {
-        // A ApiKey da bridge e a credencial do UPSTREAM (llama --api-key).
+        // ApiKey = credencial de CLIENTE da bridge; UpstreamKey = credencial do
+        // UPSTREAM (llama --api-key). Vazio = mantem comportamento antigo (ApiKey).
         // O Bearer do cliente (JWT da Web) vale so na porta da bridge: repassa-lo
         // para o llama resultava em 401 "Invalid API Key" e a Web ficava sem resposta.
-        if (!string.IsNullOrEmpty(ApiKey))
+        string key = string.IsNullOrEmpty(UpstreamKey) ? ApiKey : UpstreamKey;
+        if (!string.IsNullOrEmpty(key))
         {
-            req.Headers.Authorization = new System.Net.Http.Headers.AuthenticationHeaderValue("Bearer", ApiKey);
+            req.Headers.Authorization = new System.Net.Http.Headers.AuthenticationHeaderValue("Bearer", key);
             return;
         }
         string? incoming = ctx?.Request.Headers["Authorization"];
@@ -1320,6 +1324,7 @@ internal static partial class Program
 
                 // ---------- B) auth/admin ----------
                 case "--api-key": ApiKey = cliArgs[i + 1]; break;
+                case "--upstream-key": UpstreamKey = cliArgs[i + 1]; break;
                 case "--jwt-secret": if (cliArgs[i + 1].Length >= 16) Auth.JwtSecret = cliArgs[i + 1]; break;
                 case "--jwt-expiry": if (int.TryParse(cliArgs[i + 1], out int jexp) && jexp > 0) Auth.JwtExpiryMinutes = jexp; break;
                 case "--users-db": Auth.UsersDbPath = cliArgs[i + 1]; break;
@@ -2078,7 +2083,7 @@ WriteJson(ctx, 200, new JsonObject
                 string role = req["role"]?.GetValue<string>() ?? "";
                 if (string.IsNullOrWhiteSpace(role))
                     RoleProfiles.TryResolve(req["model"]?.GetValue<string>(), Profiles, out role, out _);
-                var executor = new Core.Tools.BridgeToolExecutor(root, Upstream, ApiKey, Log, role);
+                var executor = new Core.Tools.BridgeToolExecutor(root, Upstream, string.IsNullOrEmpty(UpstreamKey) ? ApiKey : UpstreamKey, Log, role);
                 var result = executor.Execute(name, args, Math.Clamp(timeout, 1, 600));
                 if (result.Success)
                 {
